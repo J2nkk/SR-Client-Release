@@ -1,0 +1,14 @@
+name: server-check
+# Checks that SR's data server answers (manual, or from other workflows later).
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          for p in synced.txt krunker-data.json; do
+            echo "== $p"; curl -sS -m 15 -o /tmp/out -w "HTTP %{http_code}, %{size_download} bytes, %{time_total}s\n" "http://92.6.237.216/$p" || true
+            head -c 200 /tmp/out 2>/dev/null; echo
+          done

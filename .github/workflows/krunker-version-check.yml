@@ -1,0 +1,27 @@
+name: krunker-version-check
+# Every 5 minutes: is Krunker's game version still the one SR's published data
+# was read from? If not, ask SR-Client's private job to read the new values.
+# Public repo: these runs are free. Reads only Krunker's public game list.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: krunker-version-check
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Compare Krunker's version with the published data
+        env:
+          GH_TOKEN: ${{ secrets.KRUNKER_DATA_TOKEN }}
+        run: |
+          live=$(curl -fsS --max-time 20 -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' -e https://krunker.io/ 'https://matchmaker.krunker.io/game-list?hostname=krunker.io' | jq -r '(if type=="object" then .games else . end) | map(select(type=="array" and length>4) | (.[4] | objects | .v) // empty) | map(select(.!="")) | .[0] // empty')
+          published=$(curl -fsSL --max-time 20 https://github.com/J2nkk/SR-Client-Release/releases/download/krunker-data/krunker-data.json | jq -r '.version // empty' || true)
+          echo "Krunker: ${live:-?}  published: ${published:-none}"
+          if [ -z "$live" ]; then echo "game list unreadable, try next time"; exit 0; fi
+          if [ "$live" = "$published" ]; then exit 0; fi
+          gh api repos/J2nkk/SR-Client/dispatches -f event_type=krunker-update -f "client_payload[version]=$live"
+          echo "asked SR-Client to read Krunker $live"

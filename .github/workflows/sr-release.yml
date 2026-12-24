@@ -10,7 +10,7 @@ on:
         required: true
       where:
         type: choice
-        options: [private, public]
+        options: [private, team, public]
         default: private
 permissions:
   contents: write

@@ -1,0 +1,39 @@
+name: sr-release
+# Builds SR Client on GitHub's free Windows machines. This public repo is only the place where it runs: the code is private and
+# nothing of it is printed. "private": a pre-release for the team in the private repo. "public": the release that every SR
+# offers as an update; only with Jan's word.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit of the private repo (40 characters)
+        required: true
+      where:
+        type: choice
+        options: [private, public]
+        default: private
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PRIVATE: J2nkk/SR-Client
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: J2nkk/SR-Client
+          ref: ${{ inputs.commit }}
+          token: ${{ secrets.KRUNKER_DATA_TOKEN }}
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build
+        shell: pwsh
+        run: ./tools/release/build.ps1
+      - name: Publish
+        shell: pwsh
+        env:
+          WHERE: ${{ inputs.where }}
+          GH_TOKEN: ${{ inputs.where == 'public' && github.token || secrets.KRUNKER_DATA_TOKEN }}
+        run: ./tools/release/publish.ps1

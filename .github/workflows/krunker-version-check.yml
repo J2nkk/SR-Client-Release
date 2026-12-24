@@ -1,27 +1,62 @@
 name: krunker-version-check
-# Every 5 minutes: is Krunker's game version still the one SR's published data
-# was read from? If not, ask SR-Client's private job to read the new values.
-# Public repo: these runs are free. Reads only Krunker's public game list.
+# Did Krunker update? Then SR's guns, classes and skins are read anew and published here (release krunker-data), and Krunker's
+# code is compared with what SR was checked against. Started within a minute of an update by SR's Cloudflare worker; the
+# schedule is the backup. This public repo is only the place where it runs: scripts, code and reports are in the private one.
 on:
   schedule:
     - cron: '*/5 * * * *'
+  repository_dispatch:
+    types: [krunker-update]
   workflow_dispatch:
+    inputs:
+      force:
+        description: Publish even a big change of guns (after checking the report)
+        type: boolean
+        default: false
+permissions:
+  contents: write
 concurrency:
   group: krunker-version-check
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    outputs:
+      go: ${{ steps.look.outputs.go }}
     steps:
       - name: Compare Krunker's version with the published data
-        env:
-          GH_TOKEN: ${{ secrets.KRUNKER_DATA_TOKEN }}
+        id: look
         run: |
-          live=$(curl -fsS --max-time 20 -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' -e https://krunker.io/ 'https://matchmaker.krunker.io/game-list?hostname=krunker.io' | jq -r '(if type=="object" then .games else . end) | map(select(type=="array" and length>4) | (.[4] | objects | .v) // empty) | map(select(.!="")) | .[0] // empty')
+          live=$(curl -fsS --max-time 20 -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' -e https://krunker.io/ 'https://matchmaker.krunker.io/game-list?hostname=krunker.io' | jq -r '(if type=="object" then .games else . end) | map(select(type=="array" and length>4) | (.[4] | objects | .v) // empty) | map(select(.!="")) | group_by(.) | max_by(length) | .[0] // empty')
           published=$(curl -fsSL --max-time 20 https://github.com/J2nkk/SR-Client-Release/releases/download/krunker-data/krunker-data.json | jq -r '.version // empty' || true)
           echo "Krunker: ${live:-?}  published: ${published:-none}"
+          if [ '${{ github.event_name }}' = workflow_dispatch ]; then echo go=true >> $GITHUB_OUTPUT; exit 0; fi
           if [ -z "$live" ]; then echo "game list unreadable, try next time"; exit 0; fi
-          if [ "$live" = "$published" ]; then exit 0; fi
-          gh api repos/J2nkk/SR-Client/dispatches -f event_type=krunker-update -f "client_payload[version]=$live"
-          echo "asked SR-Client to read Krunker $live"
+          [ "$live" = "$published" ] || echo go=true >> $GITHUB_OUTPUT
+  update:
+    needs: check
+    if: needs.check.outputs.go == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [data, code]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: J2nkk/SR-Client
+          ref: d3d11
+          token: ${{ secrets.KRUNKER_DATA_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bash tools/krunker-code/ci/${{ matrix.part }}.sh
+        env:
+          FORCE: ${{ github.event.inputs.force }}
+          RELEASE_TOKEN: ${{ github.token }}
+          PRIVATE_TOKEN: ${{ secrets.KRUNKER_DATA_TOKEN }}
+          DISCORD: ${{ secrets.DISCORD_WEBHOOK }}
+          CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

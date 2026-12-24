@@ -27,15 +27,22 @@ jobs:
           ref: ${{ inputs.commit }}
           token: ${{ secrets.KRUNKER_DATA_TOKEN }}
           persist-credentials: false
-      - uses: ilammy/msvc-dev-cmd@v1
+      - if: inputs.where == 'private'
+        uses: ilammy/msvc-dev-cmd@v1
       - name: Build
+        if: inputs.where == 'private'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.KRUNKER_DATA_TOKEN }} # a failed build's log goes to the private repo
         run: ./tools/release/build.ps1
+      - name: Try the installer
+        if: inputs.where == 'private'
+        shell: pwsh
+        run: ./tools/release/try.ps1
       - name: Publish
         shell: pwsh
         env:
           WHERE: ${{ inputs.where }}
-          GH_TOKEN: ${{ inputs.where == 'public' && github.token || secrets.KRUNKER_DATA_TOKEN }}
+          PRIVATE_TOKEN: ${{ secrets.KRUNKER_DATA_TOKEN }}
+          PUBLIC_TOKEN: ${{ github.token }}
         run: ./tools/release/publish.ps1

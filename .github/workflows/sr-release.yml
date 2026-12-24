@@ -30,6 +30,8 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Build
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.KRUNKER_DATA_TOKEN }} # a failed build's log goes to the private repo
         run: ./tools/release/build.ps1
       - name: Publish
         shell: pwsh

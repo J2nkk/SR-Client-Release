@@ -1,0 +1,26 @@
+name: sr-report
+# A match report that looks bad: Claude reads it and says in Jan's Discord what is wrong. Started by SR's Cloudflare worker.
+# This public repo is only the place where it runs; scripts and code are in the private one, the report never appears here.
+on:
+  repository_dispatch:
+    types: [sr-report]
+permissions: {}
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: J2nkk/SR-Client
+          ref: d3d11
+          token: ${{ secrets.KRUNKER_DATA_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read the report
+        run: bash tools/reports-ci/report.sh
+        env:
+          RELAY: https://sr-reports.srclient.workers.dev
+          CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

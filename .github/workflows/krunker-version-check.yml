@@ -37,10 +37,6 @@ jobs:
   update:
     needs: check
     if: needs.check.outputs.go == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [data, code]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -53,10 +49,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: bash tools/krunker-code/ci/${{ matrix.part }}.sh
+      - name: Guns, classes, skins
+        run: bash tools/krunker-code/ci/data.sh
         env:
           FORCE: ${{ github.event.inputs.force }}
           RELEASE_TOKEN: ${{ github.token }}
+          DISCORD: ${{ secrets.DISCORD_WEBHOOK }}
+      - name: Krunker's code
+        if: always()
+        run: bash tools/krunker-code/ci/code.sh
+        env:
           PRIVATE_TOKEN: ${{ secrets.KRUNKER_DATA_TOKEN }}
           DISCORD: ${{ secrets.DISCORD_WEBHOOK }}
           CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
